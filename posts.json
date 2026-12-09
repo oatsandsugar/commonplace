@@ -97,6 +97,23 @@
       "tags": ["existence", "friendship", "film"]
     },
     {
+      "slug": "widows-bay-comedy-of-omission",
+      "title": "And became that animal",
+      "summary": "Funny, scary, just a bit.",
+      "date": "2026-06-17",
+      "sourceDate": "2026",
+      "via": "my partner",
+      "tags": ["comedy", "economy-of-writing", "television"]
+    },
+    {
+      "slug": "the-lottery-stones",
+      "title": "They still remembered to use stones",
+      "summary": "The power of tradition, and its power over people.",
+      "date": "2026-12-09",
+      "sourceDate": "1948-06-26",
+      "tags": ["economy-of-writing", "literature", "culture"]
+    },
+    {
       "slug": "were-you-yourself-phaedo",
       "title": "On the day when he drank the poison",
       "summary": "Deliciously succinct exposition",
@@ -142,15 +159,6 @@
       "sourceDateDisplay": "1901, 1987",
       "via": "Eagle Creek trail",
       "tags": ["language", "delightful-etymologies", "cognition"]
-    },
-    {
-      "slug": "widows-bay-comedy-of-omission",
-      "title": "And became that animal",
-      "summary": "Funny, scary, just a bit.",
-      "date": "2026-06-17",
-      "sourceDate": "2026",
-      "via": "my partner",
-      "tags": ["comedy", "economy-of-writing", "television"]
     },
     {
       "slug": "rest-idleness-alibi",
