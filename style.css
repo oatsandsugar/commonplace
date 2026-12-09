@@ -220,8 +220,21 @@ article > section + section::before {
   color: var(--accent);
   margin-bottom: 1.6rem;
 }
+/* Match subtitle width to the Tufte text column so sidenotes/marginnotes
+   anchored in a subtitle land in the same right margin column as body notes,
+   without inheriting italic styling. */
+p.subtitle {
+  width: 55%;
+}
+p.subtitle .sidenote,
+p.subtitle .marginnote,
+p.subtitle .sidenote-number {
+  font-style: normal;
+}
+
 @media (max-width: 760px) {
   article > section + section::before { width: 100%; }
+  p.subtitle { width: 100%; }
   dl.entries dt::before { display: none; }
 }
 
