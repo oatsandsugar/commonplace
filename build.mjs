@@ -12,7 +12,8 @@ import { createHash } from 'node:crypto';
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const SITE_URL = 'https://oatsnotes.com';
 const SITE_NAME = "oatsandsugar's commonplace book";
-const SITE_DESCRIPTION = 'A catalogue of things worth keeping, with thoughts or half thoughts as to why.';
+const HOME_TITLE = "Oatsnotes | oatsandsugar's commonplace book";
+const SITE_DESCRIPTION = 'A catalogue of things worth keeping, with thoughts or half thoughts as to why. Kept primarily for re-finding and re-thinking.';
 const { posts } = JSON.parse(readFileSync(join(ROOT, 'posts.json'), 'utf8'));
 const publishedPosts = posts.filter((p) => !p.draft);
 const sharePreviews = [];
@@ -193,8 +194,9 @@ if (!updatedIndex) {
   process.exit(1);
 }
 indexHtml = updatedIndex;
+indexHtml = indexHtml.replace(/<title>[^<]*<\/title>/i, `<title>${escapeAttr(HOME_TITLE)}</title>`);
 indexHtml = updateMeta(indexHtml, pageMeta({
-  type: 'website', title: SITE_NAME, description: SITE_DESCRIPTION, url: `${SITE_URL}/`, html: indexHtml,
+  type: 'website', title: HOME_TITLE, description: SITE_DESCRIPTION, url: `${SITE_URL}/`, html: indexHtml,
 }));
 const withThreads = replaceBetween(indexHtml, '<!-- threads:start -->', '<!-- threads:end -->', threadsLine());
 if (withThreads) {
@@ -320,6 +322,24 @@ for (const tag of [...allTags].sort()) {
   writeFileSync(tagPath, html);
   console.log(`wrote tags/${tag}.html`);
 }
+
+// 4. Generate a sitemap of published entries and their active tags.
+const sitemapPaths = [
+  '/',
+  ...publishedPosts.map((p) => `/posts/${encodeURIComponent(p.slug)}.html`),
+  ...[...new Set(publishedPosts.flatMap((p) => p.tags))].sort().map((tag) => `/tags/${encodeURIComponent(tag)}.html`),
+];
+const sitemapUrls = [...new Set(sitemapPaths)].map((path) =>
+  `  <url><loc>${escapeAttr(SITE_URL + path)}</loc></url>`,
+);
+writeFileSync(join(ROOT, 'sitemap.xml'), [
+  '<?xml version="1.0" encoding="UTF-8"?>',
+  '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+  ...sitemapUrls,
+  '</urlset>',
+  '',
+].join('\n'));
+console.log('wrote sitemap.xml');
 
 // Gallery of the actual images selected for published pages.
 writeFileSync(join(ROOT, 'assets/og/preview.html'), `<!DOCTYPE html>
