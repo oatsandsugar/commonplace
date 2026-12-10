@@ -196,7 +196,12 @@ if (!updatedIndex) {
 indexHtml = updatedIndex;
 indexHtml = indexHtml.replace(/<title>[^<]*<\/title>/i, `<title>${escapeAttr(HOME_TITLE)}</title>`);
 indexHtml = updateMeta(indexHtml, pageMeta({
-  type: 'website', title: HOME_TITLE, description: SITE_DESCRIPTION, url: `${SITE_URL}/`, html: indexHtml,
+  type: 'website',
+  title: HOME_TITLE,
+  description: SITE_DESCRIPTION,
+  url: `${SITE_URL}/`,
+  canonical: `${SITE_URL}/`,
+  html: indexHtml,
 }));
 const withThreads = replaceBetween(indexHtml, '<!-- threads:start -->', '<!-- threads:end -->', threadsLine());
 if (withThreads) {
@@ -236,7 +241,7 @@ function shareImage(html, pageUrl) {
   return { url, alt: isLogo ? 'Circled plus and oatsnotes.com' : decodeAttr(alt || ''), isLogo, type };
 }
 
-function pageMeta({ type, title, description, url, html = '', preview = true }) {
+function pageMeta({ type, title, description, url, canonical = null, html = '', preview = true }) {
   const image = shareImage(html, url);
   const imageUrl = escapeAttr(image.url.href);
   const imageAlt = escapeAttr(image.alt);
@@ -251,6 +256,7 @@ function pageMeta({ type, title, description, url, html = '', preview = true }) 
   ];
   if (preview) sharePreviews.push({ title, description, url, image });
   return [
+    ...(canonical ? [`<link rel="canonical" href="${escapeAttr(canonical)}">`] : []),
     `<meta name="description" content="${escapeAttr(description)}">`,
     `<meta property="og:type" content="${type}">`,
     `<meta property="og:site_name" content="${escapeAttr(SITE_NAME)}">`,
@@ -324,13 +330,17 @@ for (const tag of [...allTags].sort()) {
 }
 
 // 4. Generate a sitemap of published entries and their active tags.
+const sitemapPosts = publishedPosts.filter((p) => existsSync(join(ROOT, 'posts', `${p.slug}.html`)));
 const sitemapPaths = [
   '/',
-  ...publishedPosts.map((p) => `/posts/${encodeURIComponent(p.slug)}.html`),
-  ...[...new Set(publishedPosts.flatMap((p) => p.tags))].sort().map((tag) => `/tags/${encodeURIComponent(tag)}.html`),
+  ...sitemapPosts.map((p) => `/posts/${encodeURIComponent(p.slug)}.html`),
+  ...[...new Set(sitemapPosts.flatMap((p) => p.tags))]
+    .sort()
+    .map((tag) => `/tags/${encodeURIComponent(tag)}.html`),
 ];
+const escapeXml = (s) => escapeAttr(s).replace(/'/g, '&apos;');
 const sitemapUrls = [...new Set(sitemapPaths)].map((path) =>
-  `  <url><loc>${escapeAttr(SITE_URL + path)}</loc></url>`,
+  `  <url><loc>${escapeXml(SITE_URL + path)}</loc></url>`,
 );
 writeFileSync(join(ROOT, 'sitemap.xml'), [
   '<?xml version="1.0" encoding="UTF-8"?>',
