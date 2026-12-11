@@ -11,9 +11,18 @@ import { createHash } from 'node:crypto';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const SITE_URL = 'https://oatsnotes.com';
+const SITE_BRAND = 'Oatsnotes';
 const SITE_NAME = "oatsandsugar's commonplace book";
-const HOME_TITLE = "Oatsnotes | oatsandsugar's commonplace book";
+const HOME_TITLE = `${SITE_BRAND} | ${SITE_NAME}`;
 const SITE_DESCRIPTION = 'A catalogue of things worth keeping, with thoughts or half thoughts as to why. Kept primarily for re-finding and re-thinking.';
+const AUTHOR_NAME = 'Johanan Ottensooser';
+const AUTHOR_HANDLE = 'oatsandsugar';
+const AUTHOR_SAME_AS = [
+  'https://github.com/oatsandsugar',
+  'https://readingstori.es/',
+  'https://90s-internet.com/',
+  'https://lloydcenter.fun/',
+];
 const { posts } = JSON.parse(readFileSync(join(ROOT, 'posts.json'), 'utf8'));
 const publishedPosts = posts.filter((p) => !p.draft);
 const sharePreviews = [];
@@ -21,6 +30,13 @@ const sharePreviews = [];
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const escapeAttr = (s) =>
   s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const escapeXml = (s) => escapeAttr(s).replace(/'/g, '&apos;');
+const jsonLdScript = (data) =>
+  `<script type="application/ld+json">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>`;
+const normalizeBackLink = (html) =>
+  html.replace(/(<p\s+class="back"><a\s+href=")\.\.\/index\.html(">)/i, '$1../$2');
+const normalizeTitleBrand = (html) =>
+  html.replace(/(<title>[^<]*?)\s*\|\s*oatsandsugar's commonplace book(<\/title>)/i, `$1 | ${SITE_BRAND}$2`);
 
 function replaceBetween(text, start, end, replacement) {
   const re = new RegExp(`(${escapeRegex(start)})[\\s\\S]*?(${escapeRegex(end)})`);
@@ -143,7 +159,7 @@ function tagPageTemplate(tag, entriesBlock) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Tag: ${tag} | oatsandsugar's commonplace book</title>
+<title>Tag: ${tag} | ${SITE_BRAND}</title>
 <link rel="stylesheet" href="../tufte/tufte.min.css">
 <link rel="stylesheet" href="../style.css">
 <link rel="icon" href="../favicon.svg" type="image/svg+xml">
@@ -151,7 +167,7 @@ function tagPageTemplate(tag, entriesBlock) {
 <body>
 <article>
 
-<p class="back"><a href="../index.html">&larr; index</a></p>
+<p class="back"><a href="../">&larr; index</a></p>
 
 <h1>${tag}</h1>
 
@@ -201,6 +217,28 @@ indexHtml = updateMeta(indexHtml, pageMeta({
   description: SITE_DESCRIPTION,
   url: `${SITE_URL}/`,
   canonical: `${SITE_URL}/`,
+  structuredData: {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'WebSite',
+        '@id': `${SITE_URL}/#website`,
+        url: `${SITE_URL}/`,
+        name: SITE_BRAND,
+        alternateName: SITE_NAME,
+        description: SITE_DESCRIPTION,
+        author: { '@id': `${SITE_URL}/#author` },
+      },
+      {
+        '@type': 'Person',
+        '@id': `${SITE_URL}/#author`,
+        name: AUTHOR_NAME,
+        alternateName: AUTHOR_HANDLE,
+        url: `${SITE_URL}/`,
+        sameAs: AUTHOR_SAME_AS,
+      },
+    ],
+  },
   html: indexHtml,
 }));
 const withThreads = replaceBetween(indexHtml, '<!-- threads:start -->', '<!-- threads:end -->', threadsLine());
@@ -241,7 +279,17 @@ function shareImage(html, pageUrl) {
   return { url, alt: isLogo ? 'Circled plus and oatsnotes.com' : decodeAttr(alt || ''), isLogo, type };
 }
 
-function pageMeta({ type, title, description, url, canonical = null, html = '', preview = true }) {
+function pageMeta({
+  type,
+  title,
+  description,
+  url,
+  canonical = null,
+  noindex = false,
+  structuredData = null,
+  html = '',
+  preview = true,
+}) {
   const image = shareImage(html, url);
   const imageUrl = escapeAttr(image.url.href);
   const imageAlt = escapeAttr(image.alt);
@@ -254,9 +302,15 @@ function pageMeta({ type, title, description, url, canonical = null, html = '', 
     `<meta name="twitter:image" content="${imageUrl}">`,
     `<meta name="twitter:image:alt" content="${imageAlt}">`,
   ];
+  const resolvedStructuredData =
+    !noindex && structuredData
+      ? (typeof structuredData === 'function' ? structuredData(image) : structuredData)
+      : null;
   if (preview) sharePreviews.push({ title, description, url, image });
   return [
-    ...(canonical ? [`<link rel="canonical" href="${escapeAttr(canonical)}">`] : []),
+    ...(noindex ? ['<meta name="robots" content="noindex">'] : []),
+    ...(!noindex && canonical ? [`<link rel="canonical" href="${escapeAttr(canonical)}">`] : []),
+    `<link rel="alternate" type="application/rss+xml" title="${escapeAttr(SITE_BRAND)}" href="${SITE_URL}/feed.xml">`,
     `<meta name="description" content="${escapeAttr(description)}">`,
     `<meta property="og:type" content="${type}">`,
     `<meta property="og:site_name" content="${escapeAttr(SITE_NAME)}">`,
@@ -264,13 +318,44 @@ function pageMeta({ type, title, description, url, canonical = null, html = '', 
     `<meta property="og:description" content="${escapeAttr(description)}">`,
     `<meta property="og:url" content="${url}">`,
     ...imageMeta,
+    ...(resolvedStructuredData ? [jsonLdScript(resolvedStructuredData)] : []),
   ].join('\n');
 }
 
 function metaBlock(post, html) {
+  const postUrl = `${SITE_URL}/posts/${post.slug}.html`;
+  const isDraft = Boolean(post.draft);
   return pageMeta({
-    type: 'article', title: post.title, description: post.summary,
-    url: `${SITE_URL}/posts/${post.slug}.html`, html, preview: !post.draft,
+    type: 'article',
+    title: post.title,
+    description: post.summary,
+    url: postUrl,
+    canonical: isDraft ? null : postUrl,
+    noindex: isDraft,
+    structuredData: isDraft
+      ? null
+      : (image) => ({
+          '@context': 'https://schema.org',
+          '@type': 'Article',
+          headline: post.title,
+          description: post.summary,
+          url: postUrl,
+          ...(post.date ? { datePublished: post.date } : {}),
+          image: image.url.href,
+          author: {
+            '@type': 'Person',
+            name: AUTHOR_NAME,
+            alternateName: AUTHOR_HANDLE,
+            url: `${SITE_URL}/`,
+          },
+          isPartOf: {
+            '@type': 'WebSite',
+            name: SITE_BRAND,
+            url: `${SITE_URL}/`,
+          },
+        }),
+    html,
+    preview: !isDraft,
   });
 }
 
@@ -294,6 +379,8 @@ for (const post of posts) {
     console.warn(`skip (no tag markers): posts/${post.slug}.html`);
   }
 
+  html = normalizeTitleBrand(html);
+  html = normalizeBackLink(html);
   html = updateMeta(html, metaBlock(post, html));
   touched = true;
 
@@ -313,6 +400,7 @@ for (const file of readdirSync(join(ROOT, 'tags'))) {
 for (const tag of [...allTags].sort()) {
   const tagPath = join(ROOT, 'tags', `${tag}.html`);
   const tagPosts = publishedPosts.filter((p) => p.tags.includes(tag));
+  const isActive = tagPosts.length > 0;
   const block = entryDl(tagPosts, '../');
   let html = existsSync(tagPath) ? readFileSync(tagPath, 'utf8') : tagPageTemplate(tag, block);
   const updated = replaceBetween(html, '<!-- entries:start -->', '<!-- entries:end -->', block);
@@ -321,9 +409,21 @@ for (const tag of [...allTags].sort()) {
   } else {
     html = updated;
   }
+  html = normalizeTitleBrand(html);
+  html = normalizeBackLink(html);
+  const tagUrl = `${SITE_URL}/tags/${tag}.html`;
+  const tagDescription = isActive
+    ? `Notes and passages tagged "${tag}" in ${SITE_BRAND}, ${SITE_NAME} (${tagPosts.length} ${tagPosts.length === 1 ? 'entry' : 'entries'}).`
+    : `Notes and passages tagged "${tag}" in ${SITE_BRAND}, ${SITE_NAME}.`;
   html = updateMeta(html, pageMeta({
-    type: 'website', title: `Tag: ${tag}`, description: `Entries tagged ${tag}.`,
-    url: `${SITE_URL}/tags/${tag}.html`, html,
+    type: 'website',
+    title: `Tag: ${tag}`,
+    description: tagDescription,
+    url: tagUrl,
+    canonical: isActive ? tagUrl : null,
+    noindex: !isActive,
+    html,
+    preview: isActive,
   }));
   writeFileSync(tagPath, html);
   console.log(`wrote tags/${tag}.html`);
@@ -338,7 +438,6 @@ const sitemapPaths = [
     .sort()
     .map((tag) => `/tags/${encodeURIComponent(tag)}.html`),
 ];
-const escapeXml = (s) => escapeAttr(s).replace(/'/g, '&apos;');
 const sitemapUrls = [...new Set(sitemapPaths)].map((path) =>
   `  <url><loc>${escapeXml(SITE_URL + path)}</loc></url>`,
 );
@@ -350,6 +449,48 @@ writeFileSync(join(ROOT, 'sitemap.xml'), [
   '',
 ].join('\n'));
 console.log('wrote sitemap.xml');
+
+// 5. Generate an RSS 2.0 feed of published entries ordered newest-saved first.
+function formatRssDate(dateStr) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr || '');
+  if (!m) return null;
+  return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))).toUTCString();
+}
+
+const feedPosts = sitemapPosts
+  .map((post, shelfIdx) => ({ post, shelfIdx }))
+  .sort((a, b) => (b.post.date || '').localeCompare(a.post.date || '') || a.shelfIdx - b.shelfIdx)
+  .map(({ post }) => post);
+
+const feedItems = feedPosts.map((post) => {
+  const postUrl = `${SITE_URL}/posts/${encodeURIComponent(post.slug)}.html`;
+  const pubDate = formatRssDate(post.date);
+  return [
+    '    <item>',
+    `      <title>${escapeXml(post.title)}</title>`,
+    `      <link>${escapeXml(postUrl)}</link>`,
+    `      <guid isPermaLink="true">${escapeXml(postUrl)}</guid>`,
+    ...(pubDate ? [`      <pubDate>${pubDate}</pubDate>`] : []),
+    `      <description>${escapeXml(post.summary)}</description>`,
+    '    </item>',
+  ].join('\n');
+});
+
+writeFileSync(join(ROOT, 'feed.xml'), [
+  '<?xml version="1.0" encoding="UTF-8"?>',
+  '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">',
+  '  <channel>',
+  `    <title>${escapeXml(HOME_TITLE)}</title>`,
+  `    <link>${SITE_URL}/</link>`,
+  `    <description>${escapeXml(SITE_DESCRIPTION)}</description>`,
+  '    <language>en</language>',
+  `    <atom:link href="${SITE_URL}/feed.xml" rel="self" type="application/rss+xml"/>`,
+  ...feedItems,
+  '  </channel>',
+  '</rss>',
+  '',
+].join('\n'));
+console.log('wrote feed.xml');
 
 // Gallery of the actual images selected for published pages.
 writeFileSync(join(ROOT, 'assets/og/preview.html'), `<!DOCTYPE html>
